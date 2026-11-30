@@ -1,17 +1,39 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # 検証は push でも PR でも起動しない。手動と週 1 回だけ(dotfiles の tdd の verification-gate.md)。
   # secret の値だけを変えたときなど、コードを変えずにデプロイし直すとき
   workflow_dispatch:
+  schedule:
+    # 週 1 回(月曜の JST の朝)。時刻は repo ごとにずらし、毎時ちょうどを避ける(gha-runner-setup の gha-schedule-design)。
+    - cron: "54 21 * * 0"
 
 permissions:
   contents: read
 
 jobs:
+  # 週 1 回の schedule は、その週に main が変わったときだけ検査する(触っていない repo で毎週回さない)。手動・PR では常に回す。
+  # schedule の遅れで前の回の後の commit を取りこぼさないよう、7 日に 3 時間の余裕を足す(dotfiles の tdd の verification-gate.md)。
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.age.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: age
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -le $(( 7 * 86400 + 3 * 3600 )) ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "直近 7 日に main の変更が無いので、週 1 回の検査を飛ばします"
+          fi
+
   test:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +49,7 @@ jobs:
       - run: uv run pytest monologue-uploader
       - run: uv run pytest monologue-summarizer
       - run: uv run pytest monologue-notifier
-      # cloudbuild.yaml のデプロイ設定がコードの読む環境変数と一致するか
+      # cloudbuild.yaml・.env.example・requirements.txt がコードや uv.lock と一致するか
       - run: uv run pytest tests
 
   deploy:
@@ -35,8 +57,8 @@ jobs:
     # public の repo にも publish.sh でこのファイルが書き出されるので、作業場の repo の main に限る。
     # 値ファイル private/deploy/deploy.env は作業場にしか無い。
     if: >-
-      github.repository == 'yasu-888/monologue-muser-dev' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      github.repository == 'yasuguin/monologue-muser-dev' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read

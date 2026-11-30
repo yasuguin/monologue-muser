@@ -5,19 +5,11 @@
 """
 
 import re
-from pathlib import Path
 
 import yaml
-
-_ROOT = Path(__file__).resolve().parents[1]
-_SERVICE_DIRS = ("monologue-uploader", "monologue-summarizer", "monologue-notifier")
-
-# os.environ.get("X") / os.environ["X"] と、summarizer の必須変数ヘルパー _required("X") を拾う。
-_READ_PATTERNS = [
-    re.compile(r"""os\.environ\.get\(\s*["']([A-Z][A-Z0-9_]*)["']"""),
-    re.compile(r"""os\.environ\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]"""),
-    re.compile(r"""_required\(\s*["']([A-Z][A-Z0-9_]*)["']"""),
-]
+from env_names import ROOT as _ROOT
+from env_names import SERVICE_DIRS as _SERVICE_DIRS
+from env_names import names_read_by_code as _names_read_by_code
 
 
 def _steps() -> dict[str, dict]:
@@ -37,17 +29,6 @@ def _names_passed(step: dict) -> set[str]:
         value = _flag(step, flag)
         if value:
             names.update(pair.split("=", 1)[0] for pair in value.split(","))
-    return names
-
-
-def _names_read_by_code(service_dir: str) -> set[str]:
-    names: set[str] = set()
-    for path in (_ROOT / service_dir).glob("*.py"):
-        if path.name == "conftest.py":
-            continue
-        source = path.read_text(encoding="utf-8")
-        for pattern in _READ_PATTERNS:
-            names.update(pattern.findall(source))
     return names
 
 

@@ -2,7 +2,7 @@
 # 各サービスの requirements.txt は Cloud Run functions の buildpacks 用に、以下で生成する（手で編集しない）:
 #   uv export --frozen --only-group <service> --no-hashes --no-emit-project > <service>/requirements.txt
 # -o ではなく標準出力を書き出すのは、ヘッダの生成コマンドを同期テストの再実行と一致させるため。
-# 生成結果がずれないことは各サービスの tests/test_requirements_sync.py が確かめる。
+# 生成結果がずれないことは tests/test_requirements_sync.py が確かめる。
 [project]
 name = "monologue-muser-dev"
 version = "0.0.0"
