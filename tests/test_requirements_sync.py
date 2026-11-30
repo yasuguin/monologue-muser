@@ -1,4 +1,4 @@
-"""requirements.txt が uv の lock から生成した結果と一致することを確かめる。
+"""各サービスの requirements.txt が uv の lock から生成した結果と一致することを確かめる。
 
 本番 (buildpacks) は requirements.txt を読むが、テストは uv.lock の版で動く。
 両者が食い違うとテストが検証している版と本番の版が別物になるため、
@@ -8,14 +8,13 @@
 
 import shutil
 import subprocess
-from pathlib import Path
 
-_SERVICE = "monologue-notifier"
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_REQUIREMENTS = _REPO_ROOT / _SERVICE / "requirements.txt"
+import pytest
+from env_names import ROOT, SERVICE_DIRS
 
 
-def test_requirements_txt_は_uv_export_の結果と一致する():
+@pytest.mark.parametrize("service_dir", SERVICE_DIRS)
+def test_requirements_txt_は_uv_export_の結果と一致する(service_dir):
     # uv が無い環境では skip せず失敗させる。skip だと CI で同期が検査されないまま緑になるため。
     assert shutil.which("uv") is not None, "uv が PATH に無い（CI でも uv を入れること）"
 
@@ -25,14 +24,14 @@ def test_requirements_txt_は_uv_export_の結果と一致する():
             "export",
             "--frozen",
             "--only-group",
-            _SERVICE,
+            service_dir,
             "--no-hashes",
             "--no-emit-project",
         ],
-        cwd=_REPO_ROOT,
+        cwd=ROOT,
         capture_output=True,
         text=True,
         check=True,
     )
 
-    assert _REQUIREMENTS.read_text(encoding="utf-8") == result.stdout
+    assert (ROOT / service_dir / "requirements.txt").read_text(encoding="utf-8") == result.stdout

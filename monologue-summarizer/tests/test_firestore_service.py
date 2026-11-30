@@ -4,16 +4,27 @@ import firestore_service
 from firestore_service import generate_event_id, mark_processing_failed
 
 
+class _ProcessingSnapshot:
+    exists = True
+
+    def to_dict(self):
+        return {"owner": "owner", "status": "processing"}
+
+
 class _FakeDocRef:
-    def __init__(self):
-        self.deleted = False
-        self.updated = None
+    def get(self, transaction):
+        return _ProcessingSnapshot()
 
-    def delete(self):
-        self.deleted = True
 
-    def update(self, data):
-        self.updated = data
+class _FakeTransaction:
+    def __init__(self, error=None):
+        self.deleted = None
+        self._error = error
+
+    def delete(self, doc_ref):
+        if self._error:
+            raise self._error
+        self.deleted = doc_ref
 
 
 class _FakeCollection:
@@ -25,14 +36,26 @@ class _FakeCollection:
 
 
 class _FakeDb:
-    def __init__(self, doc_ref):
+    def __init__(self, doc_ref, transaction):
         self._doc_ref = doc_ref
+        self._transaction = transaction
 
     def collection(self, name):
         return _FakeCollection(self._doc_ref)
 
     def transaction(self):
-        return None
+        return self._transaction
+
+
+def _use_fake_db(monkeypatch, transaction):
+    doc_ref = _FakeDocRef()
+    monkeypatch.setattr(firestore_service, "_get_db", lambda: _FakeDb(doc_ref, transaction))
+    monkeypatch.setenv("COLLECTION_NAME", "c")
+    # Firestore の retry wrapper だけを外し、所有者と状態の確認は本物の本体で通す。
+    monkeypatch.setattr(
+        firestore_service, "_finish_transaction", firestore_service._finish_transaction.to_wrap
+    )
+    return doc_ref
 
 
 class TestGenerateEventId:
@@ -44,23 +67,19 @@ class TestGenerateEventId:
 
 class TestMarkProcessingFailed:
     def test_deletes_document_to_allow_retry(self, monkeypatch):
-        doc_ref = _FakeDocRef()
-        monkeypatch.setattr(firestore_service, "_get_db", lambda: _FakeDb(doc_ref))
+        transaction = _FakeTransaction()
+        doc_ref = _use_fake_db(monkeypatch, transaction)
 
-        monkeypatch.setattr(firestore_service, "_finish_transaction", lambda t, d, o, c: d.delete())
         ok = mark_processing_failed("eid", "bucket", "file.m4a", "owner")
 
         assert ok is True
-        assert doc_ref.deleted is True
+        assert transaction.deleted is doc_ref
 
-    def test_returns_false_when_delete_raises(self, monkeypatch):
-        doc_ref = _FakeDocRef()
-        doc_ref.delete = lambda: (_ for _ in ()).throw(RuntimeError("x"))
-        monkeypatch.setattr(firestore_service, "_get_db", lambda: _FakeDb(doc_ref))
-
+    def test_削除の失敗は例外で伝え再配信させる(self, monkeypatch):
         import pytest
 
-        monkeypatch.setattr(firestore_service, "_finish_transaction", lambda t, d, o, c: d.delete())
+        _use_fake_db(monkeypatch, _FakeTransaction(error=RuntimeError("x")))
+
         with pytest.raises(RuntimeError, match="x"):
             mark_processing_failed("eid", "bucket", "file.m4a", "owner")
 

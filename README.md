@@ -97,7 +97,7 @@ flowchart TD
 uv run pytest monologue-uploader
 uv run pytest monologue-summarizer
 uv run pytest monologue-notifier
-# cloudbuild.yaml のデプロイ設定がコードの読む環境変数と一致するか
+# cloudbuild.yaml・.env.example・requirements.txt がコードや uv.lock と一致するか
 uv run pytest tests
 
 # lint
@@ -111,7 +111,7 @@ uv run ruff check .
 - 本リポジトリをローカルにクローン
 
 ```bash
-git clone https://github.com/yasu-888/monologue-muser.git
+git clone https://github.com/yasuguin/monologue-muser.git
 ```
 
 - iPhone や iPad を使用

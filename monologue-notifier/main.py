@@ -38,7 +38,7 @@ def monologue_notifier(event):
         f"https://discord.com/api/v10/channels/{channel}/messages",
         headers={
             "Authorization": f"Bot {token}",
-            "User-Agent": "DiscordBot (https://github.com/yasu-888/monologue-muser, 1.0)",
+            "User-Agent": "DiscordBot (https://github.com/yasuguin/monologue-muser, 1.0)",
         },
         json={
             "content": (
